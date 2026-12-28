@@ -1,0 +1,13 @@
+# build output
+*.exe
+*.pdb
+obj/
+bin/
+
+# personal, machine-specific runtime state (written next to the exe)
+fences.json
+fences.*.json
+!fences.example.json
+hidden.txt
+*.bak
+_download/

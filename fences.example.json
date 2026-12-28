@@ -1,0 +1,18 @@
+{
+  "IconSize": 48,
+  "MaxColumns": 4,
+  "HideOriginals": true,
+  "SnapToGrid": true,
+  "ArrangeStartColumn": 1,
+  "MediaWidget": true,
+  "MediaPreferredApp": "Spotify",
+  "EqPreset": "Flat",
+  "Fences": [
+    { "Name": "Projects",    "Items": ["My App.lnk", "Another Tool.lnk"] },
+    { "Name": "Work Folders", "Items": ["Documents Folder", "Reports"] },
+    { "Name": "Dev Tools",   "Items": ["Visual Studio Code.lnk", "Git Bash.lnk"] },
+    { "Name": "Browsers",    "Items": ["Google Chrome.lnk", "Firefox.lnk", "Microsoft Edge.lnk"] },
+    { "Name": "3D & Design", "Items": ["Blender.lnk"] },
+    { "Name": "Utilities",   "Items": ["D:\\Tools\\SomeTool.exe"] }
+  ]
+}
