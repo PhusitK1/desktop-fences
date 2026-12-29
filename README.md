@@ -35,7 +35,8 @@ you get with a few hundred lines of plain Win32 + WinForms:
 - Drag files/folders from the desktop or Explorer onto a fence to add them.
 - Double-click to open. Right-click an item: *Open*, *Open file location*, *Move to fence*,
   *Remove from fence (back to desktop)*, *Delete (move to Recycle Bin)*.
-- Right-click a fence: *Rename*, *Add files...*, *Add folder...*, *Delete fence*, *New fence*.
+- Right-click a fence: *Rename*, *Add files...*, *Add folder...*, *Delete fence*, *New fence*. Deleting a fence
+  asks first, in large letters: *Cancel* is the default and *Delete* only works after two seconds. Files are never deleted.
 - **Lock size** (right-click a fence, or *Lock fence sizes* in the tray menu for all): the fence keeps its size whatever is
   added. Items that do not fit are counted on a button in the title bar (*+3*); click it to open the fence over whatever is
   below, and again to close it. One fence is open at a time.
@@ -149,6 +150,7 @@ If the app ever exits abnormally and desktop icons stay hidden:
 | `Perf.cs` | reading CPU, GPU, memory, disk and network load |
 | `ClockWidget.cs` | the clock |
 | `CreditsWidget.cs` | the credits strip |
+| `DeleteFenceDialog.cs` | the question before a fence is deleted |
 | `Audio.cs` | WASAPI loopback capture (COM interop) and FFT spectrum |
 | `Equalizer.cs` | sound presets and Equalizer APO config writing |
 | `build.ps1` | build script (`csc.exe` from .NET Framework + Windows SDK metadata) |

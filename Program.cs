@@ -845,7 +845,8 @@ namespace DesktopFences
             lk.Checked = Locked;
             lk.Click += delegate { SetLocked(!Locked); app.Save(); };
             m.Items.Add(lk);
-            m.Items.Add("Delete fence", null, delegate { app.DeleteFence(this); });
+            m.Items.Add(new ToolStripSeparator()); // apart from the harmless ones, so it is not hit by accident
+            m.Items.Add("Delete fence...", null, delegate { app.DeleteFence(this); });
             m.Items.Add(new ToolStripSeparator());
             app.AppendGlobalItems(m.Items);
             m.Closed += delegate { BeginInvoke((MethodInvoker)delegate { m.Dispose(); }); };
@@ -1408,8 +1409,7 @@ namespace DesktopFences
         public void DeleteFence(FenceForm f)
         {
             Foreground();
-            if (MessageBox.Show(helper, "Delete fence \"" + f.Def.Name + "\"?\nIts items go back onto the desktop.",
-                "Desktop Fences", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (!DeleteFenceDialog.Ask(helper, Screen.FromHandle(f.Handle), f.Def.Name, f.Def.Items.Count, Scale)) return;
             foreach (string it in f.Def.Items) Hider.Unhide(Paths.Resolve(it));
             Cfg.Fences.Remove(f.Def);
             Forms.Remove(f);
