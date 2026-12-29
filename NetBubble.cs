@@ -506,27 +506,8 @@ namespace DesktopFences
             if (!IsHandleCreated) return;
             using (Bitmap bmp = Render())
             {
-                IntPtr screen = Native.GetDC(IntPtr.Zero);
-                IntPtr mem = Native.CreateCompatibleDC(screen);
-                IntPtr hbmp = bmp.GetHbitmap(Color.FromArgb(0));
-                IntPtr old = Native.SelectObject(mem, hbmp);
-                Native.SIZE size = new Native.SIZE(); size.cx = bmp.Width; size.cy = bmp.Height;
-                Native.POINT src = new Native.POINT();
-                Native.BLENDFUNCTION bf = new Native.BLENDFUNCTION();
-                bf.SourceConstantAlpha = 255; bf.AlphaFormat = 1;
-                Point p = CornerPos();
-                IntPtr dst = Marshal.AllocHGlobal(8);
-                try
-                {
-                    Marshal.WriteInt32(dst, 0, p.X); Marshal.WriteInt32(dst, 4, p.Y);
-                    Native.UpdateLayeredWindow(Handle, screen, dst, ref size, mem, ref src, 0, ref bf, 2);
-                    lastPos = p;
-                }
-                finally { Marshal.FreeHGlobal(dst); }
-                Native.SelectObject(mem, old);
-                Native.DeleteObject(hbmp);
-                Native.DeleteDC(mem);
-                Native.ReleaseDC(IntPtr.Zero, screen);
+                lastPos = CornerPos();
+                Layered.Present(Handle, bmp, lastPos);
             }
         }
 

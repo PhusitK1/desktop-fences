@@ -86,3 +86,38 @@ include only that file (the original is backed up as `config.before-desktopfence
   would be raised too), then sends it back to `HWND_BOTTOM`. `SHQueryUserNotificationState` reports "busy" all the time
   when a transparent overlay such as NVIDIA's covers the screen, so full-screen apps are detected by the size of the
   foreground window instead.
+
+## Device Radar
+
+- **Sweep only on request.** Networks with cameras and controllers should not be probed all the time, so the full sweep
+  runs only from the Scan button, 48 pings at a time. Networks larger than a /24 are limited to the /24 around the PC;
+  virtual adapters (Hyper-V, WSL, VPNs) are skipped.
+- **Devices that ignore ping.** Pinging an address makes Windows look up its MAC, so after the sweep the ARP table
+  (`GetIpNetTable`) also lists silent devices. `SendARP` then confirms them, because the table keeps old entries.
+- **Identity is the MAC, not the IP.** When a pinned address stops answering, its MAC is looked for elsewhere in the
+  table and the device is followed. When the address answers with another MAC, the device is shown as offline
+  ("address taken by another device") instead of falsely online.
+- **Two misses.** One lost ping on Wi-Fi is normal; a device is called offline after two failed checks in a row.
+- **Command lines.** Addresses and user names end up as arguments of `ssh`, `vncviewer` and `mstsc`, so they must match a
+  strict pattern (no spaces, no leading dash, no shell characters). Names from the network are only ever displayed.
+- **Saved VNC logins** are read from *VNC at home* (`%APPDATA%\VNC at home\devices.json`), so a password is entered and kept
+  in one place. The file holds passwords encrypted with DPAPI for the Windows account; the radar decrypts one only when
+  connecting, never writes the file, and passes it to TigerVNC as `VNC_USERNAME` / `VNC_PASSWORD` in the environment of that
+  one process, not as an argument. Entries are matched by MAC, and if the address is now used by another MAC nothing is
+  opened, so a password is not sent to the wrong machine.
+
+## Performance graphs
+
+- **Two clocks.** A sampler thread reads everything every 100 ms; a drawing thread draws once per screen refresh, paced by
+  `DwmFlush`. The graph shows real readings only, about half a second late, so that the step being drawn is always finished.
+- **No shimmer.** Readings are averaged into slots on a fixed time raster (about 1.5 px each). A finished slot never changes
+  and just moves left by fractions of a pixel; averaging relative to "now" instead makes a scrolling graph flicker.
+- **Cheap frames.** GDI+ draws into a DIB section that is handed to `UpdateLayeredWindow` directly. Text and background are
+  cached and redrawn twice a second; only the curves are drawn per frame. Measured: 0.6 ms per frame, 60.0 fps.
+- **Pausing.** `WindowFromPoint` on a grid of 20 points tells whether any part is in sight; it skips click-through overlays
+  by itself. While covered, only the sampling goes on, so the history is complete when the zone is uncovered.
+- **Sources.** `GetSystemTimes`, `GlobalMemoryStatusEx`, `IOCTL_DISK_PERFORMANCE` (works without admin when the drive is
+  opened with access 0), the adapters' byte counters, and NVML. Checked against Windows' performance counters and
+  `nvidia-smi`. NVML's "current" GPU load changes only every 0.5 s; its sample buffer has a value every 0.2 s.
+- **Threads and windows.** The UI thread never waits on a lock shared with the drawing thread: `UpdateLayeredWindow` can
+  send messages to the UI thread, and waiting for each other would hang the app. The position is passed as one atomic value.

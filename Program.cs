@@ -42,11 +42,24 @@ namespace DesktopFences
         public string MediaPreferredApp; // prefer this player's media session (matched against its app id)
         public string EqPreset;          // sound preset applied through Equalizer APO
         public bool NetBubble;           // connection indicator in the top-right corner
+        public bool Radar;               // Device Radar zone
+        public int RadarX;
+        public int RadarY;
+        public List<DeviceDef> Devices;  // devices pinned to the radar
+        public bool Perf;                // performance graphs
+        public int PerfX;
+        public int PerfY;
+        public int PerfSeconds;          // time range of the graphs
+        public bool ShowCredits;         // credits strip in the bottom-left corner
+        public string Credits;
         public List<FenceDef> Fences;
         public Config()
         {
             IconSize = 48; MaxColumns = 4; HideOriginals = true; SnapToGrid = true; ArrangeStartColumn = 1;
             MediaWidget = true; MediaPreferredApp = "Spotify"; EqPreset = "Flat"; NetBubble = true;
+            Radar = true; RadarX = FenceDef.Unplaced; RadarY = FenceDef.Unplaced; Devices = new List<DeviceDef>();
+            Perf = true; PerfX = FenceDef.Unplaced; PerfY = FenceDef.Unplaced; PerfSeconds = 60;
+            ShowCredits = true; Credits = "Desktop fences project : Phusit Koedsak na waengnoi (View)";
             Fences = new List<FenceDef>();
         }
     }
@@ -143,6 +156,36 @@ namespace DesktopFences
         public static extern int SHGetImageList(int iImageList, ref Guid riid, ref IImageList ppv);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         public static extern void SHChangeNotify(int evt, uint flags, string item1, IntPtr item2);
+    }
+
+    // Shows a bitmap with transparency as the content of a layered window: moves, resizes and paints in one step.
+    static class Layered
+    {
+        public static void Present(IntPtr hwnd, Bitmap bmp, Point at)
+        {
+            IntPtr screen = Native.GetDC(IntPtr.Zero);
+            IntPtr mem = Native.CreateCompatibleDC(screen);
+            IntPtr hbmp = bmp.GetHbitmap(Color.FromArgb(0));
+            IntPtr old = Native.SelectObject(mem, hbmp);
+            IntPtr dst = Marshal.AllocHGlobal(8);
+            try
+            {
+                Native.SIZE size = new Native.SIZE(); size.cx = bmp.Width; size.cy = bmp.Height;
+                Native.POINT src = new Native.POINT();
+                Native.BLENDFUNCTION bf = new Native.BLENDFUNCTION();
+                bf.SourceConstantAlpha = 255; bf.AlphaFormat = 1; // AC_SRC_ALPHA
+                Marshal.WriteInt32(dst, 0, at.X); Marshal.WriteInt32(dst, 4, at.Y);
+                Native.UpdateLayeredWindow(hwnd, screen, dst, ref size, mem, ref src, 0, ref bf, 2 /*ULW_ALPHA*/);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(dst);
+                Native.SelectObject(mem, old);
+                Native.DeleteObject(hbmp);
+                Native.DeleteDC(mem);
+                Native.ReleaseDC(IntPtr.Zero, screen);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ icons
@@ -788,6 +831,8 @@ namespace DesktopFences
                 if (d.Items == null) d.Items = new List<string>();
                 if (string.IsNullOrEmpty(d.Name)) d.Name = "Fence";
             }
+            if (c.Devices == null) c.Devices = new List<DeviceDef>();
+            foreach (DeviceDef d in c.Devices) if (d.Ports == null) d.Ports = new List<int>();
             c.IconSize = Math.Max(16, Math.Min(128, c.IconSize <= 0 ? 48 : c.IconSize));
             c.MaxColumns = Math.Max(1, Math.Min(12, c.MaxColumns <= 0 ? 4 : c.MaxColumns));
             Cfg = c;
@@ -862,6 +907,9 @@ namespace DesktopFences
             Hider.RefreshDesktop();
             ShowMedia();
             ShowNet();
+            ShowRadar();
+            ShowPerf();
+            ShowCreditsStrip();
             if (arranged || !File.Exists(Paths.ConfigFile)) Save();
         }
 
@@ -941,6 +989,7 @@ namespace DesktopFences
             {
                 media = new MediaWidget(this, progman);
                 media.Show();
+                if (perf != null) perf.ToBottom();
             }
             catch (Exception ex)
             {
@@ -982,12 +1031,97 @@ namespace DesktopFences
             ShowNet();
         }
 
+        // ---------- device radar
+        RadarWidget radar;
+
+        void ShowRadar()
+        {
+            if (radar != null) { radar.Close(); radar.Dispose(); radar = null; }
+            if (!Cfg.Radar) return;
+            radar = new RadarWidget(this, progman);
+            radar.Show();
+            if (perf != null) perf.ToBottom();
+        }
+
+        public void SetRadar(bool on)
+        {
+            Cfg.Radar = on;
+            Save();
+            ShowRadar();
+        }
+
+        // ---------- performance graphs
+        PerfWidget perf;
+
+        void ShowPerf()
+        {
+            if (perf != null) { perf.Close(); perf.Dispose(); perf = null; }
+            if (!Cfg.Perf) return;
+            perf = new PerfWidget(this, progman);
+            perf.Show();
+        }
+
+        public void SetPerf(bool on)
+        {
+            Cfg.Perf = on;
+            Save();
+            ShowPerf();
+        }
+
+        // ---------- credits
+        CreditsWidget credits;
+
+        void ShowCreditsStrip()
+        {
+            if (credits != null) { credits.Close(); credits.Dispose(); credits = null; }
+            if (!Cfg.ShowCredits || string.IsNullOrWhiteSpace(Cfg.Credits)) return;
+            credits = new CreditsWidget(this, progman);
+            credits.Show();
+        }
+
+        public void SetCredits(bool on)
+        {
+            Cfg.ShowCredits = on;
+            Save();
+            ShowCreditsStrip();
+        }
+
+        // A free place of spanX x spanY grid cells for a new zone, looking from the right edge inwards (each column
+        // from the top, or from the bottom) and keeping clear of the fences and the other zones at their full size.
+        public Point FreeSpot(int spanX, int spanY, bool fromBottom)
+        {
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            int cols = wa.Width / GridX, rowsAvail = wa.Height / GridY, g = Gap;
+            List<Rectangle> taken = new List<Rectangle>();
+            foreach (FenceForm f in Forms) taken.Add(new Rectangle(f.Def.X, f.Def.Y, f.W, f.H));
+            if (Cfg.MediaWidget)
+            {
+                int mx = MediaWidget.SpanX, my = MediaWidget.SpanY + MediaWidget.EqSpanY;
+                taken.Add(new Rectangle(wa.Left + (cols - mx) * GridX, wa.Top + (rowsAvail - my) * GridY, mx * GridX, my * GridY));
+            }
+            if (Cfg.NetBubble) taken.Add(new Rectangle(wa.Left + (cols - 1) * GridX, wa.Top, GridX, GridY));
+            if (credits != null) taken.Add(credits.Area);
+            if (Cfg.Radar && Cfg.RadarX != FenceDef.Unplaced)
+                taken.Add(new Rectangle(Cfg.RadarX, Cfg.RadarY, RadarWidget.SpanX * GridX - g, 4 * GridY - g));
+            if (Cfg.Perf && Cfg.PerfX != FenceDef.Unplaced)
+                taken.Add(new Rectangle(Cfg.PerfX, Cfg.PerfY, PerfWidget.SpanX * GridX - g, PerfWidget.SpanY * GridY - g));
+            for (int c = cols - spanX; c >= 0; c--)
+                for (int i = 0; i + spanY <= rowsAvail; i++)
+                {
+                    int r = fromBottom ? rowsAvail - spanY - i : i;
+                    Rectangle t = new Rectangle(wa.Left + c * GridX + g / 2, wa.Top + r * GridY + g / 2, spanX * GridX - g, spanY * GridY - g);
+                    if (!taken.Exists(x => x.IntersectsWith(t))) return t.Location;
+                }
+            return new Point(wa.Left + Math.Max(0, cols - spanX) * GridX + g / 2, wa.Top + g / 2);
+        }
+
         // Run something after the current event, even if the widget that asked is gone by then.
         public void Later(MethodInvoker f) { if (helper.IsHandleCreated) helper.BeginInvoke(f); }
 
         public void AutoArrange()
         {
             foreach (FenceDef d in Cfg.Fences) { d.X = FenceDef.Unplaced; d.Y = FenceDef.Unplaced; }
+            Cfg.RadarX = Cfg.RadarY = Cfg.PerfX = Cfg.PerfY = FenceDef.Unplaced;
             BuildAll();
             Save();
         }
@@ -1170,6 +1304,18 @@ namespace DesktopFences
             nb.Checked = Cfg.NetBubble;
             nb.Click += delegate { SetNetBubble(!Cfg.NetBubble); };
             items.Add(nb);
+            ToolStripMenuItem rd = new ToolStripMenuItem("Show Device Radar");
+            rd.Checked = Cfg.Radar;
+            rd.Click += delegate { SetRadar(!Cfg.Radar); };
+            items.Add(rd);
+            ToolStripMenuItem pf = new ToolStripMenuItem("Show performance graphs");
+            pf.Checked = Cfg.Perf;
+            pf.Click += delegate { SetPerf(!Cfg.Perf); };
+            items.Add(pf);
+            ToolStripMenuItem cr = new ToolStripMenuItem("Show credits");
+            cr.Checked = Cfg.ShowCredits;
+            cr.Click += delegate { SetCredits(!Cfg.ShowCredits); };
+            items.Add(cr);
             items.Add("Reload config", null, delegate { LoadConfig(); BuildAll(); });
             items.Add("Open config file", null, delegate
             {
@@ -1192,6 +1338,9 @@ namespace DesktopFences
             Forms.Clear();
             if (media != null) { media.Close(); media.Dispose(); media = null; }
             if (net != null) { net.Close(); net.Dispose(); net = null; }
+            if (radar != null) { radar.Close(); radar.Dispose(); radar = null; }
+            if (perf != null) { perf.Close(); perf.Dispose(); perf = null; }
+            if (credits != null) { credits.Close(); credits.Dispose(); credits = null; }
             tray.Visible = false;
             tray.Dispose();
             helper.Close();

@@ -8,6 +8,11 @@
   "MediaPreferredApp": "Spotify",
   "EqPreset": "Flat",
   "NetBubble": true,
+  "Radar": true,
+  "Devices": [],
+  "Perf": true,
+  "PerfSeconds": 60,
+  "ShowCredits": true,
   "Fences": [
     { "Name": "Projects",    "Items": ["My App.lnk", "Another Tool.lnk"] },
     { "Name": "Work Folders", "Items": ["Documents Folder", "Reports"] },

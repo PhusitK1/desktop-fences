@@ -11,6 +11,8 @@ One small `.exe` (~75 KB), no runtime to install, built with the C# compiler tha
 > โซนขยายตามจำนวนของข้างในและเรียงตรง grid ของไอคอน Windows พร้อมโซน Spotify ที่มุมขวาล่าง
 > แสดงเพลงที่กำลังเล่น ปุ่มควบคุม กราฟคลื่นเสียงแบบเรียลไทม์ และ preset เสียง (ผ่าน Equalizer APO)
 > และ bubble มุมขวาบนที่บอกสถานะการเชื่อมต่อ Wi-Fi/LAN
+> และ Device Radar ที่แสดงอุปกรณ์ในเครือข่ายพร้อมปุ่ม VNC/SSH/เว็บ
+> และกราฟ CPU / GPU / RAM / Disk / Network ที่ลื่น 60 fps
 
 ## The idea
 
@@ -36,7 +38,7 @@ you get with a few hundred lines of plain Win32 + WinForms:
 - Right-click a fence: *Rename*, *Add files...*, *Add folder...*, *Delete fence*, *New fence*.
 - Drag a fence by its title bar; it snaps to the icon grid on release.
 - Tray menu: *New fence*, *Auto-arrange fences*, *Snap to icon grid*, *Show media player*,
-  *Show connection bubble*, *Reload config*, *Open config file*, *Start with Windows*, *Exit (show desktop icons again)*.
+  *Show connection bubble*, *Show Device Radar*, *Show performance graphs*, *Show credits*, *Reload config*, *Open config file*, *Start with Windows*, *Exit (show desktop icons again)*.
 
 ### Spotify zone (media widget)
 - Pinned to the bottom-right grid cells; follows resolution / taskbar changes.
@@ -57,6 +59,28 @@ you get with a few hundred lines of plain Win32 + WinForms:
   app is in use.
 - With Wi-Fi and LAN both plugged in it shows the one that carries the internet traffic and mentions the other.
 - Click to peek; right-click for *Choose Wi-Fi network* and *Network settings*.
+
+### Device Radar
+- A zone for the devices on your network: Raspberry Pis, cameras, controllers, other PCs. Each pinned device shows a live
+  status dot (filled green = online, hollow red = offline), its address and latency.
+- One-click **VNC**, **SSH**, **WEB** and **RDP** buttons for the services found on it. VNC uses TigerVNC, RealVNC or
+  TightVNC, whichever is installed; SSH asks for the user name once.
+- With TigerVNC, a desktop opens full screen (F8 = viewer menu) and logs in with the login saved in the companion program
+  *VNC at home*, if there is one for that device. Without one, the viewer asks. Right-click for *Open VNC in a window*.
+- **Scan** sweeps the local networks (about 10 s) and lists what it finds, including devices that ignore ping; *+ Pin* keeps
+  one. Right-click to add a device by address, rename, copy the address or remove.
+- Pinned devices are followed by MAC address when DHCP gives them a new IP.
+- The sweep runs only when you press Scan. In between, only pinned devices are contacted, every 10 s.
+
+### Performance graphs
+- CPU, GPU, RAM, disk and network as scrolling graphs, drawn at the full refresh rate of the screen (60 fps here) from ten
+  readings per second. Costs about 0.2 % of a 24-core PC, and nothing while other windows cover it.
+- Current value and peak or details per row: GPU temperature and video memory, RAM in GB, download and upload.
+- Percentages use a fixed 0-100 scale; disk (all drives together) and network scale to what is on show.
+- Right-click for the time range (15 / 30 / 60 / 120 s). GPU readings need an NVIDIA card.
+
+### Credits
+- A one-line strip in the bottom-left corner; click it to open the project page. The text is `Credits` in the config.
 
 ## Requirements
 
@@ -94,6 +118,11 @@ If the app ever exits abnormally and desktop icons stay hidden:
 | `MediaPreferredApp` | "Spotify" | media session to prefer (matched against the player's app id) |
 | `EqPreset` | "Flat" | current sound preset |
 | `NetBubble` | true | show the connection bubble |
+| `Radar`, `RadarX`, `RadarY` | true | show the Device Radar, and where |
+| `Perf`, `PerfX`, `PerfY` | true | show the performance graphs, and where |
+| `PerfSeconds` | 60 | time range of the graphs |
+| `ShowCredits`, `Credits` | true | show the credits strip, and its text |
+| `Devices[]` | — | pinned devices: `Name`, `Host`, `Mac`, `Kind`, `SshUser`, `Ports[]` |
 | `Fences[]` | — | `Name`, `X`, `Y` (screen px, written by the app), `Items[]` |
 
 `hidden.txt` (also next to the exe) records which icons the app hid, so it only ever un-hides its own changes.
@@ -105,6 +134,12 @@ If the app ever exits abnormally and desktop icons stay hidden:
 | `Program.cs` | config, desktop-icon hiding, fence windows, grid snapping, tray menu, app lifetime |
 | `MediaWidget.cs` | the Spotify zone: media session (SMTC), layout/rendering, controls, presets panel |
 | `NetBubble.cs` | the connection bubble: reading the network state, announcing changes, drawing |
+| `RadarWidget.cs` | the Device Radar zone: rows, buttons, status, opening connections |
+| `Lan.cs` | network sweep, device identification and status checks |
+| `VncAtHome.cs` | reads the logins saved by *VNC at home* (read-only) |
+| `PerfWidget.cs` | the performance zone: drawing thread, graphs, numbers |
+| `Perf.cs` | reading CPU, GPU, memory, disk and network load |
+| `CreditsWidget.cs` | the credits strip |
 | `Audio.cs` | WASAPI loopback capture (COM interop) and FFT spectrum |
 | `Equalizer.cs` | sound presets and Equalizer APO config writing |
 | `build.ps1` | build script (`csc.exe` from .NET Framework + Windows SDK metadata) |

@@ -14,7 +14,7 @@ $sources = Get-ChildItem "$here\*.cs" | ForEach-Object { $_.FullName }
     "/out:$here\DesktopFences.exe" `
     "/win32manifest:$here\app.manifest" `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
-    /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll `
+    /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll /r:System.Security.dll `
     "/r:$($winmd.FullName)" "/r:$fw\System.Runtime.WindowsRuntime.dll" "/r:$fw\System.Runtime.dll" "/r:$fw\System.Runtime.InteropServices.WindowsRuntime.dll" `
     $sources
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
