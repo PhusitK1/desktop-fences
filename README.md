@@ -162,3 +162,7 @@ If the app ever exits abnormally and desktop icons stay hidden:
   (but not with "show protected operating system files").
 - The spectrum shows everything the speakers play, not only Spotify.
 - Not affiliated with Spotify or Stardock; "Spotify" here just names the zone's purpose.
+
+## License
+
+[MIT](LICENSE) © 2026 Phusit Koedsak na waengnoi
