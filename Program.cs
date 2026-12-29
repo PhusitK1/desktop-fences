@@ -27,6 +27,8 @@ namespace DesktopFences
         public string Name;
         public int X;
         public int Y;
+        public int LockW;         // locked size in desktop-grid cells; 0 = the fence grows with its content
+        public int LockH;
         public List<string> Items;
         public FenceDef() { Name = "Fence"; X = Unplaced; Y = Unplaced; Items = new List<string>(); }
     }
@@ -52,6 +54,10 @@ namespace DesktopFences
         public int PerfSeconds;          // time range of the graphs
         public bool ShowCredits;         // credits strip in the bottom-left corner
         public string Credits;
+        public bool Clock;               // digital clock
+        public int ClockX;
+        public int ClockY;
+        public bool ClockSeconds;
         public List<FenceDef> Fences;
         public Config()
         {
@@ -60,6 +66,7 @@ namespace DesktopFences
             Radar = true; RadarX = FenceDef.Unplaced; RadarY = FenceDef.Unplaced; Devices = new List<DeviceDef>();
             Perf = true; PerfX = FenceDef.Unplaced; PerfY = FenceDef.Unplaced; PerfSeconds = 60;
             ShowCredits = true; Credits = "Desktop fences project : Phusit Koedsak na waengnoi (View)";
+            Clock = true; ClockX = FenceDef.Unplaced; ClockY = FenceDef.Unplaced; ClockSeconds = true;
             Fences = new List<FenceDef>();
         }
     }
@@ -140,6 +147,8 @@ namespace DesktopFences
         [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] public static extern int GetWindowLong(IntPtr h, int idx);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int idx, IntPtr val);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string name);
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
@@ -384,8 +393,16 @@ namespace DesktopFences
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
 
-        // ---------- layout: size follows the number of items
+        // ---------- layout: size follows the number of items, unless it is locked. A locked fence shows what fits;
+        // when there is more, a button in the title bar opens it downwards over whatever is below, and closes it again.
         int baseCellH, gridTop;
+        int shown;               // items on show
+        bool expanded, hotButton;
+        int closedW, closedH;    // size when not expanded: the one that counts for the layout of the desktop
+        Rectangle button;        // empty when everything fits
+
+        bool Locked { get { return Def.LockW > 0 && Def.LockH > 0; } }
+        public Size ClosedSize { get { return new Size(closedW, closedH); } }
 
         public void ComputeLayout()
         {
@@ -420,13 +437,96 @@ namespace DesktopFences
                 SpanY = (int)Math.Ceiling(H / (double)app.GridY);
             }
 
+            shown = n;
+            button = Rectangle.Empty;
+            if (Locked)
+            {
+                int gap = app.Gap;
+                SpanX = Def.LockW; SpanY = Def.LockH;
+                W = SpanX * app.GridX - gap; H = SpanY * app.GridY - gap;
+                cols = Math.Max(1, (W - pad * 2) / baseCellW);
+                rows = Math.Max(1, (H - titleH - S(4) - pad) / baseCellH);
+            }
+            closedW = W; closedH = H;
+            int lockedCols = cols, lockedRows = rows;
+            bool overflow = Locked && n > cols * rows;
+            if (!overflow) expanded = false;
+            else if (!expanded) shown = cols * rows;
+
             // Spread the item cells over the space we got, without letting them get silly wide/tall.
             int contentH = H - titleH - S(4) - pad;
             cellW = Math.Min((W - pad * 2) / cols, baseCellW + S(16));
             cellH = Math.Min(contentH / rows, baseCellH + S(20));
             gridX = (W - cols * cellW) / 2;
             gridTop = titleH + S(4) + (contentH - rows * cellH) / 2;
+
+            if (expanded)
+            {
+                // More rows of the same cells, so the items already on show stay where they are. Only when the
+                // screen is too low for all of them does the fence get wider as well.
+                Rectangle wa = Screen.FromPoint(new Point(Def.X + closedW / 2, Def.Y + closedH / 2)).WorkingArea;
+                int maxRows = Math.Max(1, (wa.Height - app.Gap - gridTop - pad) / cellH);
+                while ((n + cols - 1) / cols > maxRows && (cols + 1) * cellW + gridX * 2 <= wa.Width - app.Gap) cols++;
+                rows = (n + cols - 1) / cols;
+                W = closedW + (cols - lockedCols) * cellW;
+                H = closedH + (rows - lockedRows) * cellH;
+            }
+            if (overflow)
+            {
+                int bw = S(expanded ? 26 : 30 + 7 * (n - shown).ToString().Length);
+                button = new Rectangle(W - bw - S(6), S(5), bw, titleH - S(10));
+            }
         }
+
+        // Where the window goes: at the fence's place, moved up or left if it would leave the screen while expanded.
+        Point ViewPos()
+        {
+            if (!expanded) return new Point(Def.X, Def.Y);
+            Rectangle wa = Screen.FromPoint(new Point(Def.X + closedW / 2, Def.Y + closedH / 2)).WorkingArea;
+            int m = app.Gap / 2;
+            return new Point(Math.Max(wa.Left + m, Math.Min(Def.X, wa.Right - m - W)), Math.Max(wa.Top + m, Math.Min(Def.Y, wa.Bottom - m - H)));
+        }
+
+        public void SetExpanded(bool on)
+        {
+            if (on == expanded) return;
+            if (on) foreach (FenceForm f in app.Forms) if (f != this) f.SetExpanded(false); // one at a time
+            expanded = on;
+            hot = -1; tipFor = -1; tip.SetToolTip(this, null);
+            if (on) RaiseOnDesktop();
+            Relayout();
+            if (!on) SendToDesktop();
+        }
+
+        // Above everything else that lives on the desktop layer, but still under all app windows.
+        void RaiseOnDesktop()
+        {
+            if (parentWnd == IntPtr.Zero || !IsHandleCreated) return;
+            // Find the highest window that belongs to the desktop, and go directly below the app window above it.
+            // Only this window is moved; the others (some belong to other programs) stay as they are.
+            IntPtr w = Handle, below = IntPtr.Zero;
+            bool higher = false;
+            for (int i = 0; i < 5000; i++)
+            {
+                w = Native.GetWindow(w, 3 /*GW_HWNDPREV*/);
+                if (w == IntPtr.Zero || (Native.GetWindowLong(w, -20 /*GWL_EXSTYLE*/) & 8 /*WS_EX_TOPMOST*/) != 0) break;
+                if (Native.GetWindow(w, 4 /*GW_OWNER*/) == parentWnd) { higher = true; below = IntPtr.Zero; }
+                else if (higher && below == IntPtr.Zero) below = w;
+            }
+            if (!higher) return; // already the highest
+            Native.SetWindowPos(Handle, below /*zero = top of the ordinary windows*/, 0, 0, 0, 0,
+                Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 0x200 /*SWP_NOOWNERZORDER*/);
+        }
+
+        public void SetLocked(bool on)
+        {
+            if (on == Locked) return;
+            Def.LockW = on ? SpanX : 0;
+            Def.LockH = on ? SpanY : 0;
+            Relayout();
+        }
+
+        public bool IsLocked { get { return Locked; } }
 
         public int SpanX, SpanY; // size in desktop-grid cells
 
@@ -437,15 +537,15 @@ namespace DesktopFences
 
         int HitItem(Point p)
         {
-            for (int i = 0; i < Def.Items.Count; i++) if (CellRect(i).Contains(p)) return i;
+            for (int i = 0; i < shown; i++) if (CellRect(i).Contains(p)) return i;
             return -1;
         }
 
         public void Relayout()
         {
             ComputeLayout();
-            if (hot >= Def.Items.Count) hot = -1;
-            if (sel >= Def.Items.Count) sel = -1;
+            if (hot >= shown) hot = -1;
+            if (sel >= shown) sel = -1;
             if (IsHandleCreated) { Place(); Redraw(); }
         }
 
@@ -458,18 +558,19 @@ namespace DesktopFences
             {
                 if (snap)
                 {
-                    Point s = app.Snap(Def.X, Def.Y, W, H);
+                    Point s = app.Snap(Def.X, Def.Y, closedW, closedH);
                     Def.X = s.X; Def.Y = s.Y;
                 }
                 else
                 {
                     Rectangle vs = SystemInformation.VirtualScreen;
-                    Def.X = Math.Max(vs.Left, Math.Min(Def.X, vs.Right - W));
-                    Def.Y = Math.Max(vs.Top, Math.Min(Def.Y, vs.Bottom - H));
+                    Def.X = Math.Max(vs.Left, Math.Min(Def.X, vs.Right - closedW));
+                    Def.Y = Math.Max(vs.Top, Math.Min(Def.Y, vs.Bottom - closedH));
                 }
             }
             Native.POINT p = new Native.POINT();
-            p.x = Def.X; p.y = Def.Y;
+            Point at = ViewPos();
+            p.x = at.X; p.y = at.Y;
             Native.SetWindowPos(Handle, IntPtr.Zero, p.x, p.y, W, H, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
         }
 
@@ -500,7 +601,7 @@ namespace DesktopFences
                 RectangleF outer = new RectangleF(0.5f, 0.5f, W - 1.5f, H - 1.5f);
                 using (GraphicsPath gp = RoundRect(outer, S(8)))
                 {
-                    using (Brush b = new SolidBrush(Color.FromArgb(dragging ? 175 : 140, 16, 22, 34))) g.FillPath(b, gp);
+                    using (Brush b = new SolidBrush(Color.FromArgb(expanded ? 235 : dragging ? 175 : 140, 16, 22, 34))) g.FillPath(b, gp);
                     g.SetClip(gp);
                     using (Brush tb = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillRectangle(tb, 0, 0, W, titleH);
                     using (Pen sep = new Pen(Color.FromArgb(50, 255, 255, 255))) g.DrawLine(sep, 0, titleH, W, titleH);
@@ -514,9 +615,12 @@ namespace DesktopFences
                     tf.LineAlignment = StringAlignment.Center;
                     tf.Trimming = StringTrimming.EllipsisCharacter;
                     tf.FormatFlags = StringFormatFlags.NoWrap;
-                    RectangleF tr = new RectangleF(S(6), 0, W - S(12), titleH);
+                    int side = button.IsEmpty ? S(6) : W - button.X + S(4); // same on both sides: the name stays centred
+                    RectangleF tr = new RectangleF(side, 0, W - side * 2, titleH);
                     g.DrawString(Def.Name, titleFont, Brushes.White, tr, tf);
                 }
+
+                if (!button.IsEmpty) DrawButton(g);
 
                 if (Def.Items.Count == 0)
                 {
@@ -536,7 +640,7 @@ namespace DesktopFences
                     lf.Alignment = StringAlignment.Center;
                     lf.LineAlignment = StringAlignment.Near;
                     lf.Trimming = StringTrimming.EllipsisWord;
-                    for (int i = 0; i < Def.Items.Count; i++)
+                    for (int i = 0; i < shown; i++)
                     {
                         Rectangle c = CellRect(i);
                         if (i == sel || i == hot)
@@ -567,6 +671,29 @@ namespace DesktopFences
             return bmp;
         }
 
+        // "+3 v" when items are hidden, "^" when expanded.
+        void DrawButton(Graphics g)
+        {
+            using (GraphicsPath bp = RoundRect(button, button.Height / 2f - 0.5f))
+            {
+                using (Brush b = new SolidBrush(hotButton ? Color.FromArgb(230, 86, 150, 240) : Color.FromArgb(70, 255, 255, 255))) g.FillPath(b, bp);
+                using (Pen p = new Pen(Color.FromArgb(110, 255, 255, 255))) g.DrawPath(p, bp);
+            }
+            float cx = expanded ? button.X + button.Width / 2f : button.Right - S(11), cy = button.Y + button.Height / 2f, d = S(3);
+            float dir = expanded ? -1 : 1;
+            using (Pen p = new Pen(Color.White, 1.6f * scale))
+            {
+                p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
+                g.DrawLines(p, new PointF[] { new PointF(cx - d, cy - dir * d / 2), new PointF(cx, cy + dir * d / 2), new PointF(cx + d, cy - dir * d / 2) });
+            }
+            if (expanded) return;
+            using (StringFormat bf = new StringFormat())
+            {
+                bf.Alignment = StringAlignment.Center; bf.LineAlignment = StringAlignment.Center; bf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString("+" + (Def.Items.Count - shown), labelFont, Brushes.White, new RectangleF(button.X + S(1), button.Y, button.Width - S(14), button.Height), bf);
+            }
+        }
+
         public void Redraw()
         {
             if (!IsHandleCreated) return;
@@ -595,7 +722,8 @@ namespace DesktopFences
             int hit = HitItem(e.Location);
             if (e.Button == MouseButtons.Left)
             {
-                if (e.Y < titleH)
+                if (button.Contains(e.Location)) { app.ClearSelectionExcept(this); SetExpanded(!expanded); }
+                else if (e.Y < titleH)
                 {
                     dragging = true;
                     dragStart = Cursor.Position;
@@ -619,17 +747,20 @@ namespace DesktopFences
             if (dragging)
             {
                 Point c = Cursor.Position;
+                if (expanded && c != dragStart) SetExpanded(false); // only the closed fence is moved
                 Def.X = origX + c.X - dragStart.X;
                 Def.Y = origY + c.Y - dragStart.Y;
                 Place(false); // move freely while dragging; snap to the grid on release (like icons)
                 return;
             }
+            bool hb = button.Contains(e.Location);
             int h = HitItem(e.Location);
-            if (h != hot) { hot = h; Redraw(); }
+            if (h != hot || hb != hotButton) { hot = h; hotButton = hb; Redraw(); }
+            if (hb) h = -2;
             if (h != tipFor)
             {
                 tipFor = h;
-                tip.SetToolTip(this, h >= 0 ? Paths.Resolve(Def.Items[h]) : null);
+                tip.SetToolTip(this, h == -2 ? (expanded ? "Show less" : "Show all " + Def.Items.Count + " items") : h >= 0 ? Paths.Resolve(Def.Items[h]) : null);
             }
         }
 
@@ -649,7 +780,7 @@ namespace DesktopFences
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (hot != -1) { hot = -1; Redraw(); }
+            if (hot != -1 || hotButton) { hot = -1; hotButton = false; Redraw(); }
         }
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
@@ -710,6 +841,10 @@ namespace DesktopFences
             m.Items.Add("Rename fence...", null, delegate { app.RenameFence(this); });
             m.Items.Add("Add files...", null, delegate { app.AddFilesDialog(this); });
             m.Items.Add("Add folder...", null, delegate { app.AddFolderDialog(this); });
+            ToolStripMenuItem lk = new ToolStripMenuItem("Lock size");
+            lk.Checked = Locked;
+            lk.Click += delegate { SetLocked(!Locked); app.Save(); };
+            m.Items.Add(lk);
             m.Items.Add("Delete fence", null, delegate { app.DeleteFence(this); });
             m.Items.Add(new ToolStripSeparator());
             app.AppendGlobalItems(m.Items);
@@ -910,6 +1045,7 @@ namespace DesktopFences
             ShowRadar();
             ShowPerf();
             ShowCreditsStrip();
+            ShowClock();
             if (arranged || !File.Exists(Paths.ConfigFile)) Save();
         }
 
@@ -1068,6 +1204,24 @@ namespace DesktopFences
             ShowPerf();
         }
 
+        // ---------- clock
+        ClockWidget clock;
+
+        void ShowClock()
+        {
+            if (clock != null) { clock.Close(); clock.Dispose(); clock = null; }
+            if (!Cfg.Clock) return;
+            clock = new ClockWidget(this, progman);
+            clock.Show();
+        }
+
+        public void SetClock(bool on)
+        {
+            Cfg.Clock = on;
+            Save();
+            ShowClock();
+        }
+
         // ---------- credits
         CreditsWidget credits;
 
@@ -1093,7 +1247,7 @@ namespace DesktopFences
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             int cols = wa.Width / GridX, rowsAvail = wa.Height / GridY, g = Gap;
             List<Rectangle> taken = new List<Rectangle>();
-            foreach (FenceForm f in Forms) taken.Add(new Rectangle(f.Def.X, f.Def.Y, f.W, f.H));
+            foreach (FenceForm f in Forms) taken.Add(new Rectangle(new Point(f.Def.X, f.Def.Y), f.ClosedSize));
             if (Cfg.MediaWidget)
             {
                 int mx = MediaWidget.SpanX, my = MediaWidget.SpanY + MediaWidget.EqSpanY;
@@ -1101,6 +1255,8 @@ namespace DesktopFences
             }
             if (Cfg.NetBubble) taken.Add(new Rectangle(wa.Left + (cols - 1) * GridX, wa.Top, GridX, GridY));
             if (credits != null) taken.Add(credits.Area);
+            if (Cfg.Clock && Cfg.ClockX != FenceDef.Unplaced)
+                taken.Add(new Rectangle(Cfg.ClockX, Cfg.ClockY, ClockWidget.SpanX * GridX - g, ClockWidget.SpanY * GridY - g));
             if (Cfg.Radar && Cfg.RadarX != FenceDef.Unplaced)
                 taken.Add(new Rectangle(Cfg.RadarX, Cfg.RadarY, RadarWidget.SpanX * GridX - g, 4 * GridY - g));
             if (Cfg.Perf && Cfg.PerfX != FenceDef.Unplaced)
@@ -1121,7 +1277,7 @@ namespace DesktopFences
         public void AutoArrange()
         {
             foreach (FenceDef d in Cfg.Fences) { d.X = FenceDef.Unplaced; d.Y = FenceDef.Unplaced; }
-            Cfg.RadarX = Cfg.RadarY = Cfg.PerfX = Cfg.PerfY = FenceDef.Unplaced;
+            Cfg.RadarX = Cfg.RadarY = Cfg.PerfX = Cfg.PerfY = Cfg.ClockX = Cfg.ClockY = FenceDef.Unplaced;
             BuildAll();
             Save();
         }
@@ -1296,6 +1452,10 @@ namespace DesktopFences
             snap.Checked = Cfg.SnapToGrid;
             snap.Click += delegate { Cfg.SnapToGrid = !Cfg.SnapToGrid; foreach (FenceForm f in Forms) f.Relayout(); Save(); };
             items.Add(snap);
+            ToolStripMenuItem lk = new ToolStripMenuItem("Lock fence sizes");
+            lk.Checked = Forms.Count > 0 && Forms.TrueForAll(f => f.IsLocked);
+            lk.Click += delegate { bool on = !lk.Checked; foreach (FenceForm f in Forms) f.SetLocked(on); Save(); };
+            items.Add(lk);
             ToolStripMenuItem mp = new ToolStripMenuItem("Show media player (bottom-right)");
             mp.Checked = Cfg.MediaWidget;
             mp.Click += delegate { SetMediaWidget(!Cfg.MediaWidget); };
@@ -1316,6 +1476,10 @@ namespace DesktopFences
             cr.Checked = Cfg.ShowCredits;
             cr.Click += delegate { SetCredits(!Cfg.ShowCredits); };
             items.Add(cr);
+            ToolStripMenuItem ck = new ToolStripMenuItem("Show clock");
+            ck.Checked = Cfg.Clock;
+            ck.Click += delegate { SetClock(!Cfg.Clock); };
+            items.Add(ck);
             items.Add("Reload config", null, delegate { LoadConfig(); BuildAll(); });
             items.Add("Open config file", null, delegate
             {
@@ -1341,6 +1505,7 @@ namespace DesktopFences
             if (radar != null) { radar.Close(); radar.Dispose(); radar = null; }
             if (perf != null) { perf.Close(); perf.Dispose(); perf = null; }
             if (credits != null) { credits.Close(); credits.Dispose(); credits = null; }
+            if (clock != null) { clock.Close(); clock.Dispose(); clock = null; }
             tray.Visible = false;
             tray.Dispose();
             helper.Close();

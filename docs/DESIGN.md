@@ -44,6 +44,15 @@ may be on the left). A fence occupies whole cells minus an 8 px gap: `W = spanXÂ
 cells line up with uniform gaps. While dragging a fence moves freely; on release it snaps to the nearest cell, like
 desktop icons. Auto-arrange lays fences out in balanced columns starting at `ArrangeStartColumn`.
 
+## Locked sizes
+
+- A lock is stored in grid cells (`LockW`, `LockH`), and the number of icon columns and rows follows from it, so locking
+  never changes how a fence looks. An open fence adds rows of the same cells: the icons already on show do not move.
+- **The closed size is the real one.** Snapping, saving and finding room for new zones use it. An open fence is only a view:
+  near the bottom of the screen it is drawn higher up, but its saved place stays the same.
+- **Stacking.** An open fence goes directly above the highest window owned by Progman and below the app windows. Only the
+  fence itself is moved, because other programs may keep windows on the desktop layer too.
+
 ## Config and paths
 
 Config and state live **next to the exe**, not in `%APPDATA%`: when the app is launched from a packaged (MSIX)

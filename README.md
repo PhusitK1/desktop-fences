@@ -24,7 +24,7 @@ you get with a few hundred lines of plain Win32 + WinForms:
 - **Feels like the desktop.** Fences live on the desktop layer (under every app window, above the wallpaper),
   survive *Show desktop*, and snap to the same 78 × 98 px grid that Explorer uses for icons.
 - **Zero-config sizing.** A fence grows sideways up to `MaxColumns`, then adds rows, and always occupies whole
-  grid cells so edges line up.
+  grid cells so edges line up. Happy with the size? *Lock size* keeps it, and a button opens the fence when it holds more.
 - **A desktop that does something.** The Spotify zone turns the bottom-right corner into a small music player
   with a real-time spectrum of what the speakers are playing, and one-click sound presets.
 
@@ -36,9 +36,12 @@ you get with a few hundred lines of plain Win32 + WinForms:
 - Double-click to open. Right-click an item: *Open*, *Open file location*, *Move to fence*,
   *Remove from fence (back to desktop)*, *Delete (move to Recycle Bin)*.
 - Right-click a fence: *Rename*, *Add files...*, *Add folder...*, *Delete fence*, *New fence*.
+- **Lock size** (right-click a fence, or *Lock fence sizes* in the tray menu for all): the fence keeps its size whatever is
+  added. Items that do not fit are counted on a button in the title bar (*+3*); click it to open the fence over whatever is
+  below, and again to close it. One fence is open at a time.
 - Drag a fence by its title bar; it snaps to the icon grid on release.
-- Tray menu: *New fence*, *Auto-arrange fences*, *Snap to icon grid*, *Show media player*,
-  *Show connection bubble*, *Show Device Radar*, *Show performance graphs*, *Show credits*, *Reload config*, *Open config file*, *Start with Windows*, *Exit (show desktop icons again)*.
+- Tray menu: *New fence*, *Auto-arrange fences*, *Snap to icon grid*, *Lock fence sizes*, *Show media player*,
+  *Show connection bubble*, *Show Device Radar*, *Show performance graphs*, *Show credits*, *Show clock*, *Reload config*, *Open config file*, *Start with Windows*, *Exit (show desktop icons again)*.
 
 ### Spotify zone (media widget)
 - Pinned to the bottom-right grid cells; follows resolution / taskbar changes.
@@ -78,6 +81,9 @@ you get with a few hundred lines of plain Win32 + WinForms:
 - Current value and peak or details per row: GPU temperature and video memory, RAM in GB, download and upload.
 - Percentages use a fixed 0-100 scale; disk (all drives together) and network scale to what is on show.
 - Right-click for the time range (15 / 30 / 60 / 120 s). GPU readings need an NVIDIA card.
+
+### Clock
+- A digital clock with the date, two grid cells wide. Drag it anywhere; right-click to turn the seconds off.
 
 ### Credits
 - A one-line strip in the bottom-left corner; click it to open the project page. The text is `Credits` in the config.
@@ -122,8 +128,10 @@ If the app ever exits abnormally and desktop icons stay hidden:
 | `Perf`, `PerfX`, `PerfY` | true | show the performance graphs, and where |
 | `PerfSeconds` | 60 | time range of the graphs |
 | `ShowCredits`, `Credits` | true | show the credits strip, and its text |
+| `Clock`, `ClockX`, `ClockY` | true | show the clock, and where |
+| `ClockSeconds` | true | show the seconds |
 | `Devices[]` | — | pinned devices: `Name`, `Host`, `Mac`, `Kind`, `SshUser`, `Ports[]` |
-| `Fences[]` | — | `Name`, `X`, `Y` (screen px, written by the app), `Items[]` |
+| `Fences[]` | — | `Name`, `X`, `Y` (screen px, written by the app), `LockW`, `LockH` (locked size in grid cells, 0 = fit the content), `Items[]` |
 
 `hidden.txt` (also next to the exe) records which icons the app hid, so it only ever un-hides its own changes.
 
@@ -139,6 +147,7 @@ If the app ever exits abnormally and desktop icons stay hidden:
 | `VncAtHome.cs` | reads the logins saved by *VNC at home* (read-only) |
 | `PerfWidget.cs` | the performance zone: drawing thread, graphs, numbers |
 | `Perf.cs` | reading CPU, GPU, memory, disk and network load |
+| `ClockWidget.cs` | the clock |
 | `CreditsWidget.cs` | the credits strip |
 | `Audio.cs` | WASAPI loopback capture (COM interop) and FFT spectrum |
 | `Equalizer.cs` | sound presets and Equalizer APO config writing |

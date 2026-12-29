@@ -13,6 +13,8 @@
   "Perf": true,
   "PerfSeconds": 60,
   "ShowCredits": true,
+  "Clock": true,
+  "ClockSeconds": true,
   "Fences": [
     { "Name": "Projects",    "Items": ["My App.lnk", "Another Tool.lnk"] },
     { "Name": "Work Folders", "Items": ["Documents Folder", "Reports"] },
