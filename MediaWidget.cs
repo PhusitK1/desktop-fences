@@ -87,7 +87,7 @@ namespace DesktopFences
 
         int S(float v) { return (int)Math.Round(v * scale); }
 
-        static string IconFontName()
+        internal static string IconFontName()
         {
             using (InstalledFontCollection c = new InstalledFontCollection())
                 foreach (FontFamily f in c.Families) if (f.Name == "Segoe Fluent Icons") return f.Name;
@@ -417,7 +417,7 @@ namespace DesktopFences
         }
 
         // ---------- drawing
-        static GraphicsPath Round(RectangleF r, float rad)
+        internal static GraphicsPath Round(RectangleF r, float rad)
         {
             GraphicsPath p = new GraphicsPath();
             float d = Math.Min(rad * 2, Math.Min(r.Width, r.Height));

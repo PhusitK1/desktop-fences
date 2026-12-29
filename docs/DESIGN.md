@@ -71,3 +71,18 @@ programs, so presets go through **Equalizer APO**, which processes audio as a sy
 instantly. The app owns one file, `desktopfences-eq.txt`, in Equalizer APO's config folder and makes `config.txt`
 include only that file (the original is backed up as `config.before-desktopfences.txt`). Each preset is a 10-band
 `GraphicEQ` line (31 Hz … 16 kHz) plus `Preamp: -max(gain)` so boosts never clip.
+
+## Connection bubble
+
+- **State** comes from WinRT `NetworkInformation` (Windows' own connectivity check), refreshed on
+  `NetworkStatusChanged` and every 5 s. The app sends no probe of its own.
+- **Which connection.** The profile Windows routes internet traffic through wins, so a LAN cable without internet does
+  not hide a working Wi-Fi. Hyper-V / WSL switches (`vEthernet ...`) are ignored unless they carry the traffic.
+- **Wi-Fi name.** Windows numbers networks it has seen before ("Home 2"), and reading the real SSID needs the location
+  permission. The label is therefore compared with the saved Wi-Fi profiles, which keep the original name.
+- **No false alarms.** Getting worse must last 1.5 s before it is announced; getting better is announced at once. A
+  network that just came up gets 10 s ("connecting") before it is called "no internet".
+- **Floating.** An announcement makes the window topmost with `SWP_NOOWNERZORDER` (otherwise its owner, the desktop,
+  would be raised too), then sends it back to `HWND_BOTTOM`. `SHQueryUserNotificationState` reports "busy" all the time
+  when a transparent overlay such as NVIDIA's covers the screen, so full-screen apps are detected by the size of the
+  foreground window instead.

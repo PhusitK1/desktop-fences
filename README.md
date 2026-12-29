@@ -10,6 +10,7 @@ One small `.exe` (~75 KB), no runtime to install, built with the C# compiler tha
 > **ภาษาไทยโดยย่อ** — โปรแกรมจัดไอคอนบนเดสก์ท็อปเป็นโซน (Fences) แบบโปร่งแสง ลากไฟล์/โฟลเดอร์เข้าโซนได้
 > โซนขยายตามจำนวนของข้างในและเรียงตรง grid ของไอคอน Windows พร้อมโซน Spotify ที่มุมขวาล่าง
 > แสดงเพลงที่กำลังเล่น ปุ่มควบคุม กราฟคลื่นเสียงแบบเรียลไทม์ และ preset เสียง (ผ่าน Equalizer APO)
+> และ bubble มุมขวาบนที่บอกสถานะการเชื่อมต่อ Wi-Fi/LAN
 
 ## The idea
 
@@ -35,7 +36,7 @@ you get with a few hundred lines of plain Win32 + WinForms:
 - Right-click a fence: *Rename*, *Add files...*, *Add folder...*, *Delete fence*, *New fence*.
 - Drag a fence by its title bar; it snaps to the icon grid on release.
 - Tray menu: *New fence*, *Auto-arrange fences*, *Snap to icon grid*, *Show media player*,
-  *Reload config*, *Open config file*, *Start with Windows*, *Exit (show desktop icons again)*.
+  *Show connection bubble*, *Reload config*, *Open config file*, *Start with Windows*, *Exit (show desktop icons again)*.
 
 ### Spotify zone (media widget)
 - Pinned to the bottom-right grid cells; follows resolution / taskbar changes.
@@ -47,6 +48,15 @@ you get with a few hundred lines of plain Win32 + WinForms:
   Flat, Bass Boost, Deep Bass, Rock, Pop, Hip-Hop, Electronic, Jazz, Classical, Acoustic, Vocal, Treble Boost.
   Presets are applied system-wide through [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with
   automatic preamp headroom so boosts do not clip.
+
+### Connection bubble
+- A round Wi-Fi / LAN icon in the top-right grid cell. Colour (plus a small badge) shows the state: green = internet
+  works, blue = connecting, amber `!` = connected without internet or sign-in needed, red `×` = not connected.
+- When the connection changes it expands to *Connection established to Wi-Fi: name*, floating above open windows for a
+  few seconds without taking focus, then collapses back to the icon on the desktop. It stays down while a full-screen
+  app is in use.
+- With Wi-Fi and LAN both plugged in it shows the one that carries the internet traffic and mentions the other.
+- Click to peek; right-click for *Choose Wi-Fi network* and *Network settings*.
 
 ## Requirements
 
@@ -83,6 +93,7 @@ If the app ever exits abnormally and desktop icons stay hidden:
 | `MediaWidget` | true | show the Spotify zone |
 | `MediaPreferredApp` | "Spotify" | media session to prefer (matched against the player's app id) |
 | `EqPreset` | "Flat" | current sound preset |
+| `NetBubble` | true | show the connection bubble |
 | `Fences[]` | — | `Name`, `X`, `Y` (screen px, written by the app), `Items[]` |
 
 `hidden.txt` (also next to the exe) records which icons the app hid, so it only ever un-hides its own changes.
@@ -93,6 +104,7 @@ If the app ever exits abnormally and desktop icons stay hidden:
 |---|---|
 | `Program.cs` | config, desktop-icon hiding, fence windows, grid snapping, tray menu, app lifetime |
 | `MediaWidget.cs` | the Spotify zone: media session (SMTC), layout/rendering, controls, presets panel |
+| `NetBubble.cs` | the connection bubble: reading the network state, announcing changes, drawing |
 | `Audio.cs` | WASAPI loopback capture (COM interop) and FFT spectrum |
 | `Equalizer.cs` | sound presets and Equalizer APO config writing |
 | `build.ps1` | build script (`csc.exe` from .NET Framework + Windows SDK metadata) |

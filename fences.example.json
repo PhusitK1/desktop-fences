@@ -7,6 +7,7 @@
   "MediaWidget": true,
   "MediaPreferredApp": "Spotify",
   "EqPreset": "Flat",
+  "NetBubble": true,
   "Fences": [
     { "Name": "Projects",    "Items": ["My App.lnk", "Another Tool.lnk"] },
     { "Name": "Work Folders", "Items": ["Documents Folder", "Reports"] },

@@ -41,11 +41,12 @@ namespace DesktopFences
         public bool MediaWidget;        // "now playing" zone in the bottom-right corner
         public string MediaPreferredApp; // prefer this player's media session (matched against its app id)
         public string EqPreset;          // sound preset applied through Equalizer APO
+        public bool NetBubble;           // connection indicator in the top-right corner
         public List<FenceDef> Fences;
         public Config()
         {
             IconSize = 48; MaxColumns = 4; HideOriginals = true; SnapToGrid = true; ArrangeStartColumn = 1;
-            MediaWidget = true; MediaPreferredApp = "Spotify"; EqPreset = "Flat";
+            MediaWidget = true; MediaPreferredApp = "Spotify"; EqPreset = "Flat"; NetBubble = true;
             Fences = new List<FenceDef>();
         }
     }
@@ -682,6 +683,11 @@ namespace DesktopFences
     }
 
     // ------------------------------------------------------------------ app
+    class HelperForm : Form
+    {
+        protected override bool ShowWithoutActivation { get { return true; } } // do not take focus at startup
+    }
+
     class App : ApplicationContext
     {
         public Config Cfg;
@@ -701,7 +707,7 @@ namespace DesktopFences
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Scale = g.DpiX / 96f;
             Hider.Load();
 
-            helper = new Form();
+            helper = new HelperForm();
             helper.FormBorderStyle = FormBorderStyle.None;
             helper.ShowInTaskbar = false;
             helper.StartPosition = FormStartPosition.Manual;
@@ -855,6 +861,7 @@ namespace DesktopFences
             if (Cfg.HideOriginals) Hider.Reconcile(fenced); else Hider.UnhideAll();
             Hider.RefreshDesktop();
             ShowMedia();
+            ShowNet();
             if (arranged || !File.Exists(Paths.ConfigFile)) Save();
         }
 
@@ -948,6 +955,35 @@ namespace DesktopFences
             Save();
             ShowMedia();
         }
+
+        // ---------- connection bubble
+        NetBubble net;
+
+        void ShowNet()
+        {
+            if (net != null) { net.Close(); net.Dispose(); net = null; }
+            if (!Cfg.NetBubble) return;
+            try
+            {
+                net = new NetBubble(this, progman);
+                net.Show();
+            }
+            catch (Exception ex)
+            {
+                net = null;
+                tray.ShowBalloonTip(4000, "Desktop Fences", "Connection bubble could not start: " + ex.Message, ToolTipIcon.Warning);
+            }
+        }
+
+        public void SetNetBubble(bool on)
+        {
+            Cfg.NetBubble = on;
+            Save();
+            ShowNet();
+        }
+
+        // Run something after the current event, even if the widget that asked is gone by then.
+        public void Later(MethodInvoker f) { if (helper.IsHandleCreated) helper.BeginInvoke(f); }
 
         public void AutoArrange()
         {
@@ -1130,6 +1166,10 @@ namespace DesktopFences
             mp.Checked = Cfg.MediaWidget;
             mp.Click += delegate { SetMediaWidget(!Cfg.MediaWidget); };
             items.Add(mp);
+            ToolStripMenuItem nb = new ToolStripMenuItem("Show connection bubble (top-right)");
+            nb.Checked = Cfg.NetBubble;
+            nb.Click += delegate { SetNetBubble(!Cfg.NetBubble); };
+            items.Add(nb);
             items.Add("Reload config", null, delegate { LoadConfig(); BuildAll(); });
             items.Add("Open config file", null, delegate
             {
@@ -1151,6 +1191,7 @@ namespace DesktopFences
             foreach (FenceForm f in Forms) { f.Close(); f.Dispose(); }
             Forms.Clear();
             if (media != null) { media.Close(); media.Dispose(); media = null; }
+            if (net != null) { net.Close(); net.Dispose(); net = null; }
             tray.Visible = false;
             tray.Dispose();
             helper.Close();
